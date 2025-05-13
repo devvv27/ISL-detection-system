@@ -41,7 +41,7 @@ for dir_ in os.listdir(DATA_DIR):
                     data_aux.append(x - min(x_))
                     data_aux.append(y - min(y_))
 
-            # Pad data_aux to make it 84 features
+         
             while len(data_aux) < 84:
                 data_aux.append(0.0)
 
