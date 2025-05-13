@@ -36,4 +36,5 @@ for dir_ in os.listdir(DATA_DIR):
         plt.figure()
         plt.imshow(img_rgb)
 
+
 plt.show()
