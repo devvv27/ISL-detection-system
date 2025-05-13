@@ -10,30 +10,28 @@ import string
 import matplotlib.pyplot as plt
 import keyboard
 
-# Load the trained model
+
 model_dict = pickle.load(open('./model.p', 'rb'))
 model = model_dict['model']
 
-# Initialize MediaPipe hands and drawing utilities
 mp_hands = mp.solutions.hands
 mp_drawing = mp.solutions.drawing_utils
 mp_drawing_styles = mp.solutions.drawing_styles
 
-# Set MediaPipe hands configuration
+
 hands = mp_hands.Hands(static_image_mode=False, min_detection_confidence=0.7, min_tracking_confidence=0.7)
 
-# Define label dictionary
 labels_dict = {4: 'Next', 9: 'A', 10: 'B', 11: 'C', 12: 'U',
                13: 'D', 14: 'E', 15: 'F', 16: 'G', 17: 'W', 18: 'X', 19: 'H', 20: 'O', 21: 'Z', 22: 'I', 23: 'K',
                24: 'J', 25: 'L', 26: 'M', 27: 'N', 28: 'S', 29: 'T', 30: 'P', 31: 'R', 32: 'Q', 33: 'V', 34: 'Y'}
 
-# Helper class to manage word formation
+
 class WordBuilder:
     def __init__(self):
         self.word = ""
-        self.prediction_buffer = []  # To store predictions temporarily
-        self.buffer_size = 200  # Buffer size of predictions
-        self.last_appended_letter = None  # Last appended letter to avoid repeats
+        self.prediction_buffer = [] 
+        self.buffer_size = 200 
+        self.last_appended_letter = None  
 
     def append_letter(self, letter):
         """Appends the most frequent letter to the word."""
@@ -42,17 +40,17 @@ class WordBuilder:
     def update(self, predicted_label):
         """Manages appending logic based on predicted label."""
         if predicted_label == 'Next':   
-            # Append the most common letter from the buffer if not already appended
+    
             if self.prediction_buffer:
                 most_common_letter = Counter(self.prediction_buffer).most_common(1)[0][0]
                 if most_common_letter != self.last_appended_letter:
                     self.append_letter(most_common_letter)
                     self.last_appended_letter = most_common_letter
-            self.prediction_buffer = []  # Clear the buffer after appending
+            self.prediction_buffer = [] 
         else:
-            # Add the prediction to the buffer
+         
             if len(self.prediction_buffer) >= self.buffer_size:
-                self.prediction_buffer.pop(0)  # Maintain buffer size
+                self.prediction_buffer.pop(0)
             self.prediction_buffer.append(predicted_label)
 
     def get_word(self):
@@ -71,10 +69,10 @@ class WordBuilder:
         self.word += " "
         update_display_callback()
 
-# Initialize WordBuilder
+
 word_builder = WordBuilder()
 
-# Function to extract and preprocess features
+
 def preprocess_features(results, W, H):
     data_aux = []
     x_ = []
@@ -115,17 +113,17 @@ def preprocess_features(results, W, H):
 
     return np.array(data_aux)
 
-# Function to handle "Hand sign to text" option
+
 def on_hand_sign_to_text():
     global cap
     # Hide the main menu
     for widget in root.winfo_children():
         widget.destroy()
     
-    # Set the window size for hand sign to text conversion
+ 
     root.geometry("1350x800")
     
-    # Initialize the GUI for hand sign to text conversion
+    
     panel = tk.Label(root)
     panel.place(x=100, y=3, width=480, height=640)
 
@@ -133,14 +131,14 @@ def on_hand_sign_to_text():
     T.place(x=60, y=5)
     T.config(text="Sign Language To Text Conversion", font=("Courier", 30, "bold"))
 
-    panel3 = tk.Label(root)  # Current Symbol
+    panel3 = tk.Label(root)  
     panel3.place(x=280, y=585)
 
     T1 = tk.Label(root)
     T1.place(x=10, y=580)
     T1.config(text="Character :", font=("Courier", 30, "bold"))
 
-    panel5 = tk.Label(root)  # Sentence
+    panel5 = tk.Label(root)  
     panel5.place(x=260, y=632)
 
     T3 = tk.Label(root)
@@ -163,7 +161,7 @@ def on_hand_sign_to_text():
     back_button.place(x=1205, y=680)
     back_button.config(text="Back", font=("Courier", 20), wraplength=100, command=show_main_menu, padx=20)
 
-    # Initialize video capture
+    
     cap = cv2.VideoCapture(0)
 
     def video_loop():
@@ -198,10 +196,10 @@ def on_hand_sign_to_text():
                 prediction = model.predict([data_aux])
                 predicted_character = labels_dict[int(prediction[0])]
 
-                # Update word builder with the predicted character
+                
                 word_builder.update(predicted_character)
 
-                # Display the predicted character
+                
                 panel3.config(text=predicted_character, font=("Courier", 30))
                 panel5.config(text=word_builder.get_word(), font=("Courier", 30), wraplength=1025)
 
@@ -214,7 +212,7 @@ def on_hand_sign_to_text():
 
     video_loop()
 
-# Function to handle "Speech to hand sign" option
+
 def speech_to_hand_sign():
     r = sr.Recognizer()
     letters = list(string.ascii_lowercase)
@@ -256,19 +254,19 @@ def speech_to_hand_sign():
     listen_and_process()
     show_main_menu()
 
-# Function to show the main menu
+
 def show_main_menu():
     for widget in root.winfo_children():
         widget.destroy()
 
-    # Set the window size for the main menu
+    
     root.geometry("400x300")
 
     tk.Label(root, text="ISL Translator:", font=("Helvetica", 16)).pack(pady=20)
     tk.Button(root, text="Hand sign to text", command=on_hand_sign_to_text, font=("Helvetica", 14)).pack(pady=10)
     tk.Button(root, text="Speech to hand sign", command=speech_to_hand_sign, font=("Helvetica", 14)).pack(pady=10)
 
-# Initialize the main menu
+
 root = tk.Tk()
 root.title("Sign Language To Text Conversion")
 root.geometry("400x300")
@@ -277,7 +275,7 @@ show_main_menu()
 
 root.mainloop()
 
-# Release the video capture if it was initialized
+
 try:
     cap.release()
 except NameError:
