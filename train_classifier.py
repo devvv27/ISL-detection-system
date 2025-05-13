@@ -10,11 +10,10 @@ data_dict = pickle.load(open('./data.pickle', 'rb'))
 data = np.asarray(data_dict['data'])
 labels = np.asarray(data_dict['labels'])
 
-# Check the distribution of labels
 label_counts = Counter(labels)
 print("Label distribution before filtering:", label_counts)
 
-# Filter out classes with fewer than 2 samples
+
 filtered_data = []
 filtered_labels = []
 for label, count in label_counts.items():
@@ -26,7 +25,7 @@ for label, count in label_counts.items():
 filtered_data = np.asarray(filtered_data)
 filtered_labels = np.asarray(filtered_labels)
 
-# Check the distribution of labels after filtering
+
 label_counts = Counter(filtered_labels)
 print("Label distribution after filtering:", label_counts)
 
