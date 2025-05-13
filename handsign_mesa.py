@@ -17,6 +17,7 @@ class TranslatorAgent(Agent):
             speech_to_hand_sign()
 
 
+
 class TranslatorModel(Model):
     def __init__(self):
         self.schedule = RandomActivation(self)
