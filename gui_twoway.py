@@ -1,4 +1,6 @@
 import pickle
+import queue
+import threading
 import cv2
 import mediapipe as mp
 import numpy as np
@@ -167,6 +169,8 @@ def on_hand_sign_to_text():
     def video_loop():
         global word_builder
 
+        if cap is None:
+            return
         ret, frame = cap.read()
         if not ret:
             return
@@ -213,49 +217,125 @@ def on_hand_sign_to_text():
     video_loop()
 
 
+LETTER_DELAY_MS = 900  # how long each letter's sign is shown
+
+
 def speech_to_hand_sign():
-    r = sr.Recognizer()
-    letters = list(string.ascii_lowercase)
+    """Listen on a background thread and show the hand sign for each letter of what was said.
 
-    def listen_and_process():
-        with sr.Microphone() as source:
-            r.adjust_for_ambient_noise(source)
-            print("Listening for letters.")
-            
+    The microphone loop runs off the Tk thread so the window stays responsive; results are
+    handed back through a queue. Typing a word works too (handy without a microphone).
+    """
+    for widget in root.winfo_children():
+        widget.destroy()
+    root.geometry("700x640")
+
+    stop_event = threading.Event()
+    results = queue.Queue()
+    playback = {"id": 0}  # bumping this cancels the sequence that is currently playing
+
+    tk.Label(root, text="Speech to Hand Sign", font=("Helvetica", 20, "bold")).pack(pady=(14, 4))
+    status = tk.Label(root, text="Starting microphone...", font=("Helvetica", 12), fg="#555")
+    status.pack()
+    said = tk.Label(root, text="", font=("Helvetica", 16))
+    said.pack(pady=(8, 4))
+    sign = tk.Label(root)
+    sign.pack(pady=6)
+    letter_label = tk.Label(root, text="", font=("Courier", 28, "bold"))
+    letter_label.pack()
+
+    typed = tk.Frame(root)
+    typed.pack(pady=10)
+    entry = tk.Entry(typed, font=("Helvetica", 14), width=22)
+    entry.pack(side="left", padx=6)
+
+    def show_word(text):
+        word = ''.join(c for c in text.lower() if c in string.ascii_lowercase or c == ' ')
+        said.config(text=f'"{text}"')
+        playback["id"] += 1
+        play_letters(list(word), playback["id"])
+
+    def play_letters(chars, play_id):
+        if stop_event.is_set() or play_id != playback["id"]:
+            return
+        if not chars:
+            letter_label.config(text="")
+            return
+        char, rest = chars[0], chars[1:]
+        if char == ' ':
+            sign.config(image='')
+            sign.imgtk = None
+            letter_label.config(text="␣")
+        else:
+            try:
+                img = Image.open(f'letters/{char}.jpg').convert('RGB')
+                img.thumbnail((360, 360))
+                imgtk = ImageTk.PhotoImage(img)
+                sign.imgtk = imgtk
+                sign.config(image=imgtk)
+            except FileNotFoundError:
+                sign.config(image='')
+                sign.imgtk = None
+            letter_label.config(text=char.upper())
+        root.after(LETTER_DELAY_MS, play_letters, rest, play_id)
+
+    tk.Button(typed, text="Show signs", font=("Helvetica", 12),
+              command=lambda: entry.get().strip() and show_word(entry.get().strip())).pack(side="left")
+    entry.bind("<Return>", lambda e: entry.get().strip() and show_word(entry.get().strip()))
+
+    def go_back():
+        stop_event.set()
+        show_main_menu()
+
+    tk.Button(root, text="Back", font=("Helvetica", 12), command=go_back, padx=16).pack(pady=6)
+
+    def listen_worker():
+        r = sr.Recognizer()
+        try:
+            with sr.Microphone() as source:
+                r.adjust_for_ambient_noise(source, duration=0.8)
+                while not stop_event.is_set():
+                    results.put(("status", "Listening... say a word"))
+                    try:
+                        audio = r.listen(source, timeout=3, phrase_time_limit=5)
+                    except sr.WaitTimeoutError:
+                        continue
+                    results.put(("status", "Recognising..."))
+                    try:
+                        results.put(("text", r.recognize_google(audio).strip()))
+                    except sr.UnknownValueError:
+                        results.put(("status", "Didn't catch that, try again"))
+                    except sr.RequestError as e:
+                        results.put(("status", f"Speech service unavailable ({e}). You can type instead."))
+                        return
+        except (OSError, AttributeError) as e:
+            results.put(("status", f"No microphone available ({e}). You can type instead."))
+
+    def poll_results():
+        if stop_event.is_set():
+            return
+        try:
             while True:
-                print("I am Listening...")
-                audio = r.listen(source)
-                try:
-                    text = r.recognize_google(audio).strip().lower()
-                    print(f'You Said: {text}')
-                    text = ''.join(char for char in text if char not in string.punctuation)
-                            
-                    for char in text:
-                        if char in letters:
-                            try:
-                                image_path = f'letters/{char}.jpg'
-                                image = Image.open(image_path)
-                                plt.imshow(np.asarray(image))
-                                plt.title(f"Letter: {char.upper()}")
-                                plt.axis('off')
-                                plt.show(block=False)
-                                plt.pause(0.8)
-                                plt.close()
-                            except FileNotFoundError:
-                                print(f"Image for letter '{char}' not found!")
-                        else:
-                            print(f"'{char}' is not a recognized letter.")
-                
-                except sr.UnknownValueError:
-                    print("Sorry, could not understand audio.")
-                except sr.RequestError as e:
-                    print(f"Could not request results from Google Speech Recognition service; {e}")
+                kind, value = results.get_nowait()
+                if kind == "status":
+                    status.config(text=value)
+                else:
+                    show_word(value)
+        except queue.Empty:
+            pass
+        root.after(100, poll_results)
 
-    listen_and_process()
-    show_main_menu()
+    threading.Thread(target=listen_worker, daemon=True).start()
+    poll_results()
 
 
 def show_main_menu():
+    global cap
+    # free the webcam when leaving hand-sign mode so it can be reopened later
+    if 'cap' in globals() and cap is not None:
+        cap.release()
+        cap = None
+
     for widget in root.winfo_children():
         widget.destroy()
 
@@ -276,9 +356,7 @@ show_main_menu()
 root.mainloop()
 
 
-try:
+if globals().get('cap') is not None:
     cap.release()
-except NameError:
-    pass
 
 cv2.destroyAllWindows()
